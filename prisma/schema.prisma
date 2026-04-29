@@ -1,0 +1,26 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Submission {
+  id              String   @id @default(cuid())
+  nom             String
+  email           String
+  objet           String   @default("autre")
+  ecole           String?
+  experience      String?
+  raisonDemande   String?  @map("raison_demande")
+  metadata        String?
+  scorePertinence Int      @default(0) @map("score_pertinence")
+  statut          String   @default("en_attente")
+  userId          String   @map("user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("submissions")
+}
