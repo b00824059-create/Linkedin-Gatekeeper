@@ -1,6 +1,10 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { computeScore, type Objet } from "@/lib/scoring";
+import {
+  applyPriorityRules,
+  parsePriorityRules,
+} from "@/lib/priority-rules";
 
 const OBJETS = ["stage", "affaires", "networking", "autre"] as const satisfies readonly Objet[];
 
@@ -41,14 +45,39 @@ export async function POST(request: NextRequest) {
     if (typeof v === "string" && v.length > 0) metadataObj[k] = v;
   }
 
-  const { score, urgency, reasons } = computeScore({
+  const profile = await prisma.userProfile.findUnique({
+    where: { id: userId },
+    select: { scoringRules: true },
+  });
+  const rules = parsePriorityRules(profile?.scoringRules);
+
+  const valueMap: Record<string, string> = {
+    nom,
+    email,
+    objet,
+    ...(ecole ? { ecole } : {}),
+    ...(experience ? { experience } : {}),
+    ...(raisonDemande ? { raisonDemande } : {}),
+    ...metadataObj,
+  };
+  const ruleResult = applyPriorityRules(valueMap, rules);
+
+  const heuristic = computeScore({
     objet,
     ecole,
     raisonDemande,
     metadata: metadataObj,
   });
 
-  const finalMetadata = { ...metadataObj, urgency, scoreReasons: reasons.join(" | ") };
+  const finalScore = Math.max(heuristic.score, ruleResult.score);
+  const reasons = [...heuristic.reasons, ...ruleResult.reasons];
+
+  const finalMetadata = {
+    ...metadataObj,
+    urgency: heuristic.urgency,
+    scoreReasons: reasons.join(" | "),
+    matchedRules: String(ruleResult.matched.length),
+  };
 
   const submission = await prisma.submission.create({
     data: {
@@ -59,7 +88,7 @@ export async function POST(request: NextRequest) {
       experience,
       raisonDemande,
       metadata: JSON.stringify(finalMetadata),
-      scorePertinence: score,
+      scorePertinence: finalScore,
       userId,
     },
   });

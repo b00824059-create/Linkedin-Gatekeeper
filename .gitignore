@@ -45,3 +45,6 @@ next-env.d.ts
 # local sqlite databases
 /dev.db
 /prisma/*.db
+
+# clerk configuration (can include secrets)
+/.clerk/

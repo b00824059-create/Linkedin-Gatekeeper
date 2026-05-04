@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
@@ -10,7 +11,7 @@ import {
   MessageCircle,
   Users,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -266,7 +267,7 @@ export function SubmissionForm({ userId }: { userId: string }) {
           transition={stepTransition}
         >
           <Card>
-            <CardHeader className="items-center text-center">
+            <CardHeader className="justify-items-center text-center">
               <motion.div
                 initial={{ scale: 0.6, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
@@ -281,6 +282,18 @@ export function SubmissionForm({ userId }: { userId: string }) {
                 prochainement.
               </CardDescription>
             </CardHeader>
+            <CardFooter>
+              <Link
+                href="/"
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "lg" }),
+                  "w-full",
+                )}
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Retour à l&apos;accueil
+              </Link>
+            </CardFooter>
           </Card>
         </motion.div>
       )}

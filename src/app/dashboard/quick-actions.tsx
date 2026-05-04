@@ -9,9 +9,8 @@ import {
   Loader2,
   XCircle,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { useToast } from "@/components/toaster";
 
 export type QuickActionsSubmission = {
   id: string;
@@ -25,8 +24,6 @@ export type QuickActionsSubmission = {
 };
 
 type ActionId = "accepte" | "transfere" | "refuse";
-
-type Toast = { kind: "ok" | "err"; message: string };
 
 const CALENDLY_URL =
   process.env.NEXT_PUBLIC_CALENDLY_URL ?? "https://calendly.com/votre-lien";
@@ -97,14 +94,9 @@ export function QuickActions({
   folder: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [pending, setPending] = useState<ActionId | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
   const [, startTransition] = useTransition();
-
-  function flash(t: Toast) {
-    setToast(t);
-    setTimeout(() => setToast(null), 2800);
-  }
 
   async function handleAction(action: ActionId) {
     if (pending) return;
@@ -121,7 +113,7 @@ export function QuickActions({
     } else if (action === "accepte") {
       sideEffectOk = await copyToClipboard(calendlyMessage(submission.nom));
       sideEffectMsg = sideEffectOk
-        ? "Message + lien Calendly copiés dans le presse-papier."
+        ? "Message + lien Calendly copiés."
         : "Impossible de copier le lien (clipboard refusé).";
     } else {
       window.location.href = buildForwardMailto(submission);
@@ -137,14 +129,24 @@ export function QuickActions({
     setPending(null);
 
     if (!res.ok) {
-      flash({ kind: "err", message: "La mise à jour du statut a échoué." });
+      toast.error(
+        "Mise à jour échouée",
+        "Le statut n'a pas pu être enregistré.",
+      );
       return;
     }
 
-    flash({
-      kind: sideEffectOk ? "ok" : "err",
-      message: `${sideEffectMsg} Statut mis à jour.`,
-    });
+    const titleByAction: Record<ActionId, string> = {
+      accepte: "Demande acceptée",
+      transfere: "Demande transférée",
+      refuse: "Demande refusée",
+    };
+
+    if (sideEffectOk) {
+      toast.success(titleByAction[action], sideEffectMsg);
+    } else {
+      toast.error(titleByAction[action], sideEffectMsg);
+    }
 
     startTransition(() => {
       router.replace(`/dashboard?folder=${folder}`);
@@ -200,25 +202,6 @@ export function QuickActions({
         Chaque action met à jour le statut et retire la demande de la liste à
         traiter.
       </p>
-
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.message}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
-            className={cn(
-              "fixed bottom-6 right-6 z-50 max-w-sm rounded-md border px-3 py-2 text-sm shadow-md",
-              toast.kind === "ok"
-                ? "border-green-200 bg-green-50 text-green-900"
-                : "border-red-200 bg-red-50 text-red-900",
-            )}
-          >
-            {toast.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </section>
   );
 }

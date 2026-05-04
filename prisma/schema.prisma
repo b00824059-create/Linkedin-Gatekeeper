@@ -7,20 +7,42 @@ datasource db {
   provider = "sqlite"
 }
 
+model UserProfile {
+  id           String   @id @default(cuid())
+  clerkUserId  String   @unique @map("clerk_user_id")
+  name         String
+  profileSlug  String   @unique @map("profile_slug")
+  industry     String?
+  jobTitle     String?  @map("job_title")
+  company      String?
+  bio          String?
+  formStructure String  @default("[{\"label\":\"Nom\",\"type\":\"text\",\"required\":true,\"placeholder\":\"Jean Dupont\"},{\"label\":\"Email\",\"type\":\"text\",\"required\":true,\"placeholder\":\"votre@email.com\"},{\"label\":\"Objet\",\"type\":\"select\",\"required\":true,\"options\":[\"Demande de stage / emploi\",\"Opportunité d'affaires\",\"Networking / Expertise\",\"Autre\"]},{\"label\":\"École\",\"type\":\"text\",\"placeholder\":\"ESSEC, HEC, Polytechnique...\"},{\"label\":\"Expérience\",\"type\":\"text\",\"placeholder\":\"Analyst chez Goldman Sachs, 2 ans\"},{\"label\":\"Motivation\",\"type\":\"textarea\",\"required\":true,\"minLength\":200,\"placeholder\":\"Décrivez précisément votre demande et pourquoi un échange ferait sens.\"}]") @map("form_structure")
+  scoringRules  String?  @map("scoring_rules")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  submissions  Submission[]
+
+  @@map("user_profiles")
+}
+
 model Submission {
-  id              String   @id @default(cuid())
+  id              String      @id @default(cuid())
   nom             String
   email           String
-  objet           String   @default("autre")
+  objet           String      @default("autre")
   ecole           String?
   experience      String?
-  raisonDemande   String?  @map("raison_demande")
+  raisonDemande   String?     @map("raison_demande")
   metadata        String?
-  scorePertinence Int      @default(0) @map("score_pertinence")
-  statut          String   @default("en_attente")
-  userId          String   @map("user_id")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  scorePertinence Int         @default(0) @map("score_pertinence")
+  statut          String      @default("en_attente")
+  userId          String      @map("user_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
 
+  profile         UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
   @@map("submissions")
 }

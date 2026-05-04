@@ -114,3 +114,29 @@ export const URGENCE_LABELS: Record<string, string> = {
   moyenne: "Moyenne",
   elevee: "Élevée",
 };
+
+export type CategoryId = "all" | "pro" | "perso";
+
+export const CATEGORIES: { id: CategoryId; label: string }[] = [
+  { id: "all", label: "Tout" },
+  { id: "pro", label: "Pro" },
+  { id: "perso", label: "Perso" },
+];
+
+export function isCategoryId(value: string | undefined): value is CategoryId {
+  return value === "all" || value === "pro" || value === "perso";
+}
+
+export function categoryOf(objet: string): "pro" | "perso" {
+  return objet === "affaires" || objet === "networking" ? "pro" : "perso";
+}
+
+export function scorePillClass(score: number): string {
+  if (score >= 70)
+    return "bg-green-100 text-green-800 ring-1 ring-green-200/60 dark:bg-green-950 dark:text-green-200 dark:ring-green-900";
+  if (score >= 30)
+    return "bg-amber-100 text-amber-800 ring-1 ring-amber-200/60 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900";
+  if (score > 0)
+    return "bg-red-100 text-red-700 ring-1 ring-red-200/60 dark:bg-red-950 dark:text-red-200 dark:ring-red-900";
+  return "bg-neutral-100 text-neutral-500 ring-1 ring-neutral-200/60 dark:bg-neutral-900 dark:text-neutral-400 dark:ring-neutral-800";
+}

@@ -1,34 +1,48 @@
 import { Fragment } from "react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import {
   Archive,
+  ArrowLeft,
   Briefcase,
   ExternalLink,
   GraduationCap,
   Inbox,
   type LucideIcon,
+  Mail,
   MessageCircle,
   Star,
+  User,
   Users,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { ensureUserProfile } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  CATEGORIES,
   FOLDERS,
   OBJET_BADGE_CLASS,
   OBJET_LABELS,
   STATUT_BADGE_CLASS,
   STATUT_LABELS,
   URGENCE_LABELS,
+  type CategoryId,
+  categoryOf,
   classify,
+  isCategoryId,
   isFolderId,
   parseMetadata,
   type FolderId,
   type ParsedMetadata,
 } from "@/lib/submissions";
+import { Navbar } from "@/components/navbar";
 import { QuickActions } from "./quick-actions";
+import { InboxList, type ListMessage, ScorePill } from "./inbox-list";
+import { BioLinkCard } from "./bio-link-card";
+import { NewMessagePoller } from "./new-message-poller";
 
 type Submission = Awaited<
   ReturnType<typeof prisma.submission.findMany>
@@ -52,6 +66,12 @@ const objetIcon: Record<string, LucideIcon> = {
   autre: MessageCircle,
 };
 
+const categoryIcon: Record<CategoryId, LucideIcon> = {
+  all: Mail,
+  pro: Briefcase,
+  perso: User,
+};
+
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric",
   month: "short",
@@ -71,15 +91,24 @@ const longDateFormatter = new Intl.DateTimeFormat("fr-FR", {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ folder?: string; id?: string }>;
+  searchParams: Promise<{ folder?: string; id?: string; type?: string }>;
 }) {
   await connection();
   const sp = await searchParams;
   const folder: FolderId = isFolderId(sp.folder) ? sp.folder : "prioritaires";
+  const category: CategoryId = isCategoryId(sp.type) ? sp.type : "all";
 
-  const submissions = await prisma.submission.findMany({
-    orderBy: { createdAt: "desc" },
-  });
+  const profile = await ensureUserProfile();
+  const [submissions, requestHeaders] = await Promise.all([
+    prisma.submission.findMany({
+      where: { userId: profile.id },
+      orderBy: { createdAt: "desc" },
+    }),
+    headers(),
+  ]);
+
+  const bioPath = `/u/${profile.profileSlug}`;
+  const publicUrl = `${resolveOrigin(requestHeaders)}${bioPath}`;
 
   const classified: EnrichedSubmission[] = submissions.map((s) => ({
     ...s,
@@ -87,34 +116,59 @@ export default async function DashboardPage({
     meta: parseMetadata(s.metadata),
   }));
 
+  const inCategory =
+    category === "all"
+      ? classified
+      : classified.filter((s) => categoryOf(s.objet) === category);
+
   const counts: Record<FolderId, number> = {
     prioritaires: 0,
     a_revoir: 0,
     archives: 0,
   };
-  for (const s of classified) counts[s.folder]++;
+  for (const s of inCategory) counts[s.folder]++;
 
-  const inFolder = classified.filter((s) => s.folder === folder);
+  const categoryCounts: Record<CategoryId, number> = {
+    all: classified.length,
+    pro: classified.filter((s) => categoryOf(s.objet) === "pro").length,
+    perso: classified.filter((s) => categoryOf(s.objet) === "perso").length,
+  };
+
+  const inFolder = inCategory.filter((s) => s.folder === folder);
   const selected = sp.id
     ? (classified.find((s) => s.id === sp.id) ?? inFolder[0])
     : inFolder[0];
+  const hasSelectionFromUrl = Boolean(sp.id);
+
+  const listMessages: ListMessage[] = inFolder.map((s) => ({
+    id: s.id,
+    nom: s.nom,
+    email: s.email,
+    objet: s.objet,
+    ecole: s.ecole,
+    experience: s.experience,
+    raisonDemande: s.raisonDemande,
+    scorePertinence: s.scorePertinence,
+    statut: s.statut,
+    meta: s.meta,
+    preview: previewText(s),
+    dateShort: dateFormatter.format(s.createdAt),
+    dateLong: longDateFormatter.format(s.createdAt),
+  }));
 
   return (
-    <main className="flex h-screen flex-col bg-background">
-      <header className="flex items-center justify-between border-b px-6 py-4">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Boîte de réception
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            {submissions.length} demande{submissions.length > 1 ? "s" : ""} ·
-            classement automatique par pertinence
-          </p>
-        </div>
-      </header>
+    <main className="flex h-[100dvh] flex-col bg-background">
+      <Navbar profileSlug={profile.profileSlug} profileName={profile.name} />
+      <NewMessagePoller initialCount={submissions.length} />
+      <BioLinkCard publicUrl={publicUrl} bioPath={bioPath} />
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(320px,420px)_1fr]">
-        <aside className="flex min-h-0 flex-col border-r bg-muted/20">
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(320px,420px)_1fr]">
+        <aside
+          className={cn(
+            "min-h-0 flex-col border-r bg-muted/20 md:flex",
+            hasSelectionFromUrl ? "hidden md:flex" : "flex",
+          )}
+        >
           <nav className="flex gap-1 border-b p-2">
             {FOLDERS.map((f) => {
               const Icon = folderIcon[f.id];
@@ -122,7 +176,7 @@ export default async function DashboardPage({
               return (
                 <Link
                   key={f.id}
-                  href={`/dashboard?folder=${f.id}`}
+                  href={`/dashboard?folder=${f.id}&type=${category}`}
                   aria-current={active ? "page" : undefined}
                   title={f.description}
                   className={cn(
@@ -151,29 +205,65 @@ export default async function DashboardPage({
             })}
           </nav>
 
+          <div
+            role="tablist"
+            aria-label="Filtrer par type de demande"
+            className="flex items-center gap-1 border-b bg-background/60 px-2 py-1.5"
+          >
+            {CATEGORIES.map((c) => {
+              const Icon = categoryIcon[c.id];
+              const active = c.id === category;
+              return (
+                <Link
+                  key={c.id}
+                  href={`/dashboard?folder=${folder}&type=${c.id}`}
+                  role="tab"
+                  aria-selected={active}
+                  className={cn(
+                    "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                    active
+                      ? "bg-foreground/[0.06] text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {c.label}
+                  <span
+                    className={cn(
+                      "rounded-full px-1 text-[10px] tabular-nums",
+                      active
+                        ? "bg-foreground/10 text-foreground"
+                        : "text-muted-foreground/70",
+                    )}
+                  >
+                    {categoryCounts[c.id]}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {inFolder.length === 0 ? (
-              <p className="p-8 text-center text-sm text-muted-foreground">
-                Aucune demande dans ce dossier.
-              </p>
-            ) : (
-              <ul className="divide-y">
-                {inFolder.map((s) => (
-                  <MessageRow
-                    key={s.id}
-                    submission={s}
-                    folder={folder}
-                    isSelected={s.id === selected?.id}
-                  />
-                ))}
-              </ul>
-            )}
+            <InboxList
+              messages={listMessages}
+              folder={folder}
+              selectedId={selected?.id}
+            />
           </div>
         </aside>
 
-        <section className="min-h-0 overflow-y-auto">
+        <section
+          className={cn(
+            "min-h-0 overflow-y-auto md:block",
+            hasSelectionFromUrl ? "block" : "hidden",
+          )}
+        >
           {selected ? (
-            <DetailView submission={selected} folder={folder} />
+            <DetailView
+              submission={selected}
+              folder={folder}
+              category={category}
+            />
           ) : (
             <EmptyDetail />
           )}
@@ -183,55 +273,14 @@ export default async function DashboardPage({
   );
 }
 
-function MessageRow({
-  submission: s,
-  folder,
-  isSelected,
-}: {
-  submission: EnrichedSubmission;
-  folder: FolderId;
-  isSelected: boolean;
-}) {
-  const Icon = objetIcon[s.objet] ?? MessageCircle;
-  const preview = previewText(s);
-  return (
-    <li>
-      <Link
-        href={`/dashboard?folder=${folder}&id=${s.id}`}
-        aria-current={isSelected ? "true" : undefined}
-        className={cn(
-          "flex flex-col gap-1.5 border-l-2 px-4 py-3 transition-colors",
-          isSelected
-            ? "border-l-primary bg-background"
-            : "border-l-transparent hover:bg-muted/40",
-        )}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-semibold">{s.nom}</span>
-          <span className="shrink-0 text-[11px] text-muted-foreground">
-            {dateFormatter.format(s.createdAt)}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge
-            variant="outline"
-            className={cn("gap-1 border", OBJET_BADGE_CLASS[s.objet])}
-          >
-            <Icon className="size-3!" />
-            {OBJET_LABELS[s.objet] ?? s.objet}
-          </Badge>
-          <span className="truncate text-xs text-muted-foreground">
-            {s.email}
-          </span>
-        </div>
-        {preview && (
-          <p className="line-clamp-1 text-xs text-muted-foreground">
-            {preview}
-          </p>
-        )}
-      </Link>
-    </li>
-  );
+function resolveOrigin(h: Awaited<ReturnType<typeof headers>>): string {
+  const envBase = process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/$/, "");
+  if (envBase) return envBase;
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return "";
+  const proto =
+    h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
 }
 
 function previewText(s: EnrichedSubmission): string {
@@ -262,13 +311,25 @@ function EmptyDetail() {
 function DetailView({
   submission: s,
   folder,
+  category,
 }: {
   submission: EnrichedSubmission;
   folder: FolderId;
+  category: CategoryId;
 }) {
   const Icon = objetIcon[s.objet] ?? MessageCircle;
   return (
-    <article className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
+    <article className="mx-auto flex max-w-2xl flex-col gap-6 p-4 sm:p-8">
+      <Link
+        href={`/dashboard?folder=${folder}&type=${category}`}
+        className={cn(
+          buttonVariants({ variant: "ghost", size: "sm" }),
+          "-ml-2 self-start md:hidden",
+        )}
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Retour à la liste
+      </Link>
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <Badge
@@ -284,11 +345,9 @@ function DetailView({
           >
             {STATUT_LABELS[s.statut] ?? s.statut}
           </Badge>
-          <span className="ml-auto text-xs text-muted-foreground">
-            Score de pertinence ·{" "}
-            <span className="font-medium text-foreground">
-              {s.scorePertinence}/100
-            </span>
+          <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+            Score
+            <ScorePill score={s.scorePertinence} size="lg" />
           </span>
         </div>
         <div>
@@ -358,9 +417,9 @@ function DetailFields({ submission: s }: { submission: EnrichedSubmission }) {
   }
 
   return (
-    <div className="space-y-6 rounded-lg border bg-card p-6 shadow-xs">
+    <div className="space-y-6 rounded-lg border bg-card p-4 shadow-xs sm:p-6">
       {rows.length > 0 && (
-        <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-3 text-sm">
+        <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-3 text-sm sm:grid-cols-[140px_1fr] sm:gap-x-4">
           {rows.map((r) => (
             <Fragment key={r.label}>
               <dt className="text-muted-foreground">{r.label}</dt>
