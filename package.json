@@ -9,6 +9,7 @@
     "lint": "eslint",
     "deploy-check": "node scripts/deploy-check.mjs",
     "deploy-vercel": "node scripts/deploy-vercel.mjs",
+    "setup-github": "node scripts/setup-github.mjs",
     "db:migrate-prod": "node scripts/apply-migrations.mjs",
     "postinstall": "prisma generate"
   },
